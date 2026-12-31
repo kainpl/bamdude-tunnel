@@ -2,7 +2,7 @@
 
 A [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/)
 client that can reach one address: [BamDude](https://bamdude.top) on the same machine. It comes as a
-Python wheel with the program inside, for Windows x64, Linux x86_64, aarch64 and armv7l, and macOS 12
+Python wheel with the program inside, for Windows x64, Linux x86_64, aarch64 and armv7l, and macOS 13
 or later.
 
 It is built on the packages of [cloudflared](https://github.com/cloudflare/cloudflared), used unchanged.
