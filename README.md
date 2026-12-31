@@ -33,8 +33,8 @@ BamDude starts the program and looks after it. The wheel has no manager of its o
 ```python
 import bamdude_tunnel
 
-bamdude_tunnel.binary_path()          # where the program is
-bamdude_tunnel.tunnel_version()       # "2026.12.2.1"
+bamdude_tunnel.binary_path()  # where the program is
+bamdude_tunnel.tunnel_version()  # "2026.12.2.1"
 bamdude_tunnel.cloudflared_version()  # "2026.12.2"
 ```
 
