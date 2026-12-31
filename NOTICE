@@ -1,0 +1,11 @@
+bamdude-tunnel
+Copyright 2027 Valeriy V. Pushkar
+
+This program is built on the packages of cloudflared, the Cloudflare Tunnel
+client (https://github.com/cloudflare/cloudflared), Copyright Cloudflare, Inc.,
+under the Apache License 2.0. Their code is used unchanged, as a Go module.
+bamdude-tunnel is an independent program. It is not made, sponsored or
+endorsed by Cloudflare.
+
+The modules linked into the program of each wheel, with their versions and
+licenses, are listed in bamdude_tunnel/build_manifest.json.

@@ -1,0 +1,13 @@
+/bamdude-tunnel
+/bamdude-tunnel.exe
+.venv/
+build/
+dist/
+pypi-dist/
+*.egg-info/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+src/bamdude_tunnel/bin/
+src/bamdude_tunnel/licenses/
+src/bamdude_tunnel/build_manifest.json
