@@ -10,15 +10,14 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	stdlog "log"
 	"os"
 	"os/signal"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/cloudflare/cloudflared/connection"
-	"github.com/cloudflare/cloudflared/tunnelrpc/pogs"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
 )
@@ -49,9 +48,6 @@ var (
 type starter func(ctx context.Context, token connection.TunnelToken, origin, protocol string, rep *reporter, log *zerolog.Logger) error
 
 func main() {
-	// Everything cloudflared has to say comes through the logger given to it. What is left is Go's own
-	// debugging of HTTP/2, which GODEBUG turns on and which prints headers, sign-in tokens included.
-	stdlog.SetOutput(io.Discard)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	os.Exit(realMain(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr, startTunnel))
@@ -101,7 +97,7 @@ func realMain(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		return usage("bad_token", err)
 	}
 
-	// From here on the key exists in the program, so everything printed goes through hide.
+	// From here on there is something to hide, so everything printed goes through it.
 	hide := hiding(line, token)
 	rep = newReporter(hidden{stdout, hide})
 	// Never the debug level: cloudflared then writes every request's headers, sign-in tokens included.
@@ -185,46 +181,45 @@ func outcome(err error, asked bool) (code string, exit int) {
 	switch {
 	case asked:
 		return "", 0
-	case refusedKey(err):
+	case isRefusal(err):
 		return "refused", exitRefused
 	default:
 		return "failed", exitFailed
 	}
 }
 
-// refusedKey is true only when Cloudflare itself has answered that this key opens nothing.
-// cloudflared marks more as permanent: a broken connection, a timeout, too many connections.
-func refusedKey(err error) bool {
-	registration, ok := errors.AsType[connection.ServerRegisterTunnelError](err)
-	if !ok || !registration.Permanent {
-		return false
-	}
-	if _, broken := errors.AsType[*pogs.RPCError](err); broken {
-		return false
-	}
-	return !errors.Is(err, connection.ErrRateLimitExceeded) && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled)
-}
+// aRequestsAddress is one inside a JSON string, up to the end of that string.
+var aRequestsAddress = regexp.MustCompile(`(?i)("dest":"|https?://)(?:[^"\\]|\\.)*`)
 
-// hiding knows the key in every spelling it could be printed in.
-func hiding(line string, token connection.TunnelToken) *strings.Replacer {
+// hiding takes out of a line of JSON what must not be printed: the key, in every spelling it could have,
+// and the addresses of requests, since BamDude has to put its sign-in tokens into some of them.
+func hiding(line string, token connection.TunnelToken) func(string) string {
 	const instead = "[key]"
-	return strings.NewReplacer(
+	keys := strings.NewReplacer(
 		line, instead,
 		base64.RawStdEncoding.EncodeToString(token.TunnelSecret), instead,
 		base64.RawURLEncoding.EncodeToString(token.TunnelSecret), instead,
 		hex.EncodeToString(token.TunnelSecret), instead,
 	)
+	return func(s string) string {
+		return aRequestsAddress.ReplaceAllStringFunc(keys.Replace(s), func(found string) string {
+			if strings.HasPrefix(found, `"dest"`) {
+				return `"dest":"[address]`
+			}
+			return "[address]"
+		})
+	}
 }
 
-// hidden takes the key out of a line. It is given whole lines, by the reporter and by zerolog, and passes
+// hidden prints a line without what hide takes out of it. It is given whole lines, by the reporter and by zerolog, and passes
 // each on in one Write: goroutines share the log, and two writes of one line could be torn apart.
 type hidden struct {
 	w    io.Writer
-	hide *strings.Replacer
+	hide func(string) string
 }
 
 func (h hidden) Write(p []byte) (int, error) {
-	if _, err := io.WriteString(h.w, h.hide.Replace(string(p))); err != nil {
+	if _, err := io.WriteString(h.w, h.hide(string(p))); err != nil {
 		return 0, err
 	}
 	return len(p), nil

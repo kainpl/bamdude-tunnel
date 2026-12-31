@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/cloudflare/cloudflared/connection"
-	"github.com/cloudflare/cloudflared/tunnelrpc/pogs"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
 )
@@ -199,7 +198,8 @@ func TestAStoppedDaemonIsAFailure(t *testing.T) {
 }
 
 func TestOutcome(t *testing.T) {
-	refused := connection.ServerRegisterTunnelError{Cause: errors.New("Unauthorized: Tunnel not found"), Permanent: true}
+	answer := connection.ServerRegisterTunnelError{Cause: errors.New("Unauthorized: Tunnel not found"), Permanent: true}
+	refused := refusal{answer}
 	for _, c := range []struct {
 		name  string
 		err   error
@@ -209,11 +209,7 @@ func TestOutcome(t *testing.T) {
 	}{
 		{"Cloudflare refuses the key", refused, false, "refused", 3},
 		{"the same, wrapped", fmt.Errorf("line 0: %w", refused), false, "refused", 3},
-		// cloudflared calls the next three permanent as well, and a new key would help with none of them.
-		{"too many connections", connection.ServerRegisterTunnelError{Cause: connection.ErrRateLimitExceeded, Permanent: true}, false, "failed", 1},
-		{"the connection broke while registering", connection.ServerRegisterTunnelError{Cause: &pogs.RPCError{}, Permanent: true}, false, "failed", 1},
-		{"registering took too long", connection.ServerRegisterTunnelError{Cause: context.DeadlineExceeded, Permanent: true}, false, "failed", 1},
-		{"Cloudflare asks to try again", connection.ServerRegisterTunnelError{Cause: errors.New("later"), Permanent: false}, false, "failed", 1},
+		{"one answer, not a minute of them", answer, false, "failed", 1},
 		{"anything else", errors.New("no network"), false, "failed", 1},
 		{"all lines ended", nil, false, "failed", 1},
 		{"stopped", refused, true, "", 0},
@@ -222,6 +218,27 @@ func TestOutcome(t *testing.T) {
 		if code, exit := outcome(c.err, c.asked); code != c.code || exit != c.exit {
 			t.Errorf("%s: %q %d", c.name, code, exit)
 		}
+	}
+}
+
+// cloudflared calls all of these permanent.
+func TestWhichAnswersRefuseTheKey(t *testing.T) {
+	for _, c := range []struct {
+		cause   error
+		refuses bool
+	}{
+		{errors.New("Unauthorized: Tunnel not found"), true},
+		{errors.New("Unauthorized: Invalid tunnel secret"), true},
+		{errors.New("internal error, try later"), false},
+		{connection.ErrRateLimitExceeded, false},
+		{context.DeadlineExceeded, false},
+	} {
+		if got := refusedKey(connection.ServerRegisterTunnelError{Cause: c.cause, Permanent: true}); got != c.refuses {
+			t.Errorf("%v: %v", c.cause, got)
+		}
+	}
+	if refusedKey(errors.New("Unauthorized")) || refusedKey(nil) {
+		t.Error("only an answer to a registration is about the key")
 	}
 }
 

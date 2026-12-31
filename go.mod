@@ -6,6 +6,7 @@ require (
 	github.com/cloudflare/cloudflared v0.0.0-20261217131526-73fc76dfd2d2 // 2026.12.2
 	github.com/google/uuid v1.6.0
 	github.com/prometheus/client_golang v1.22.0
+	github.com/quic-go/quic-go v0.66.0
 	github.com/rs/zerolog v1.20.0
 	golang.org/x/net v0.64.0
 )
@@ -46,7 +47,6 @@ require (
 	github.com/prometheus/client_model v0.6.2 // indirect
 	github.com/prometheus/common v0.64.0 // indirect
 	github.com/prometheus/procfs v0.15.1 // indirect
-	github.com/quic-go/quic-go v0.66.0 // indirect
 	github.com/russross/blackfriday/v2 v2.1.0 // indirect
 	github.com/shirou/gopsutil/v4 v4.26.3 // indirect
 	github.com/tklauser/go-sysconf v0.3.16 // indirect
