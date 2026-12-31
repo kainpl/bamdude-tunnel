@@ -74,6 +74,11 @@ process that started it, however that one ended.
 A program that ends without a `failed` line has crashed; treat it as `failed`. A program that runs with
 `ready` at 0 is trying to connect and does so for as long as it takes.
 
+A lost network shows in `ready` within seconds over QUIC. Over HTTP/2 the program learns of it only from the
+operating system's TCP: after two minutes without a network it still reported four connections, and the farm
+came back about 100 seconds after the network did. Whoever has to know that the farm is reachable should ask
+its public address.
+
 **stderr.** cloudflared's log, one JSON object a line. Both stdout and stderr have to be read all the
 time: a full pipe stops the program. Secrets stay out of it: the key and the addresses of requests, which
 may hold a sign-in token, are taken out of every line, and there is no debug level, because on that level
