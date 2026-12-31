@@ -69,14 +69,29 @@ def linked_modules(binary: Path) -> list[tuple[str, str, str]]:
     return modules
 
 
-def licence_text(module: str, version: str) -> str:
-    root = Path(json.loads(go("mod", "download", "-json", f"{module}@{version}"))["Dir"])
-    files = sorted(
-        p for p in root.iterdir() if p.is_file() and re.match(r"(LICEN[SC]E|COPYING|NOTICE)", p.name.upper())
-    )
-    if not any(not p.name.upper().startswith("NOTICE") for p in files):
-        raise RuntimeError(f"No licence file in {module}@{version}")
-    return "\n\n".join(p.read_text(encoding="utf-8", errors="replace").strip() for p in files) + "\n"
+def linked_folders(env: dict[str, str]) -> dict[str, tuple[Path, set[Path]]]:
+    """For each module its own folder and the folders of the packages the program takes from it."""
+    line = "{{with .Module}}{{with .Replace}}{{.Path}}{{else}}{{.Path}}{{end}}\t{{.Dir}}\t{{$.Dir}}{{end}}"
+    found: dict[str, tuple[Path, set[Path]]] = {}
+    for row in go("list", "-mod=readonly", "-deps", "-f", line, ".", env=env).splitlines():
+        if row:
+            module, root, folder = row.split("\t")
+            found.setdefault(module, (Path(root), set()))[1].add(Path(folder))
+    return found
+
+
+def licence_text(module: str, root: Path, folders: set[Path]) -> str:
+    """The licences and notices of the module and of what it carries inside from other projects."""
+    above = {folder for start in folders for folder in (start, *start.parents) if folder.is_relative_to(root)} | {root}
+    named = re.compile(r"(LICEN[SC]E|COPYING|NOTICE)", re.IGNORECASE)
+    files = [p for folder in sorted(above) for p in sorted(folder.iterdir()) if p.is_file() and named.match(p.name)]
+    if not any(p.parent == root and not p.name.upper().startswith("NOTICE") for p in files):
+        raise RuntimeError(f"No licence file in {module}")
+    texts = []
+    for p in files:
+        where = "" if p.parent == root else f"{p.relative_to(root).as_posix()}:\n\n"
+        texts.append(where + p.read_text(encoding="utf-8", errors="replace").strip())
+    return "\n\n".join(texts) + "\n"
 
 
 def mark_executable(wheel: Path, program: str) -> None:
@@ -113,7 +128,7 @@ def build(target: str, output: Path) -> Path:
             (licences / name).write_text(text, encoding="utf-8", newline="\n")
             return hashlib.sha256((licences / name).read_bytes()).hexdigest()
 
-        modules = []
+        modules, folders = [], linked_folders(env)
         for module, module_version, checksum in linked_modules(binary):
             name = re.sub(r"[/.]", "_", module) + ".txt"
             modules.append(
@@ -122,7 +137,7 @@ def build(target: str, output: Path) -> Path:
                     "version": module_version,
                     "checksum": checksum,
                     "license_file": f"licenses/{name}",
-                    "license_sha256": write(name, licence_text(module, module_version)),
+                    "license_sha256": write(name, licence_text(module, *folders[module])),
                 }
             )
         go_licence = (Path(go("env", "GOROOT")) / "LICENSE").read_text(encoding="utf-8")

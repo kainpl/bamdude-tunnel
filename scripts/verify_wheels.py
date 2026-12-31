@@ -98,7 +98,7 @@ def main() -> None:
     for target, wheel in expected.items():
         verify(target, wheel)
         print(f"OK {wheel.name}")
-    sums = [f"{hashlib.sha256(w.read_bytes()).hexdigest()}  {w.name}\n" for w in expected.values()]
+    sums = [f"{hashlib.sha256(w.read_bytes()).hexdigest()}  {w.name}\n" for w in sorted(expected.values())]
     (directory / "SHA256SUMS").write_text("".join(sums), encoding="utf-8", newline="\n")
 
 
