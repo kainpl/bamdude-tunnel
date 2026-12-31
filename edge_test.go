@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -70,7 +71,13 @@ func newEdge(t *testing.T, protocol connection.Protocol, register func() (*pogs.
 	e.roots.AddCert(cert.Certificate())
 	config := &tls.Config{Certificates: cert.TLS.Certificates, NextProtos: protocol.TLSSettings().NextProtos}
 	if protocol == connection.QUIC {
-		l, err := quic.ListenAddr("127.0.0.1:0", config, &quic.Config{EnableDatagrams: true, MaxIncomingStreams: 1 << 20})
+		here := "127.0.0.1:0"
+		if runtime.GOOS == "darwin" {
+			// cloudflared opens an IPv4 socket there only for an address of four bytes. Those from DNS are; one
+			// given as text, as here, has sixteen (connection/quic.go, createUDPConnForConnIndex).
+			here = "[::1]:0"
+		}
+		l, err := quic.ListenAddr(here, config, &quic.Config{EnableDatagrams: true, MaxIncomingStreams: 1 << 20})
 		if err != nil {
 			t.Fatal(err)
 		}
