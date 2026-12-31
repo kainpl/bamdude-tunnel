@@ -129,9 +129,9 @@ func program(t *testing.T, e *edge, origin string, patience time.Duration) (stop
 	in, out := io.Pipe()
 	done := make(chan result, 1)
 	go func() {
-		var stdout, stderr bytes.Buffer
+		var stdout, stderr output
 		exit := realMain(t.Context(), []string{"--origin", origin, "--protocol", "http2"}, in, &stdout, &stderr, connectTo(e, patience))
-		done <- result{exit: exit, stdout: stdout.String(), stderr: stderr.String(), rows: reported(t, &stdout)}
+		done <- result{exit: exit, stdout: stdout.String(), stderr: stderr.String(), rows: reported(t, stdout.String())}
 	}()
 	fmt.Fprintf(out, "%s\n", key())
 	t.Cleanup(func() { out.Close() })
@@ -145,8 +145,8 @@ func waitFor[T any](t *testing.T, c <-chan T) (v T) {
 	t.Helper()
 	select {
 	case v = <-c:
-	case <-time.After(20 * time.Second):
-		t.Fatal("nothing happened for 20 seconds")
+	case <-time.After(time.Minute):
+		t.Fatal("nothing happened for a minute")
 	}
 	return v
 }
@@ -230,7 +230,8 @@ func TestARefusedKeyEndsTheProgram(t *testing.T) {
 	}
 }
 
-// Somebody deletes the tunnel in the account while it works.
+// Somebody deletes the tunnel in the account while it works. cloudflared pauses for up to twenty seconds, at
+// random, before it tries a lost line again, so one refusal has to do here.
 func TestATunnelDeletedWhileRunning(t *testing.T) {
 	answers := 0
 	e := newEdge(t, func() (*pogs.ConnectionDetails, error) {
@@ -240,7 +241,7 @@ func TestATunnelDeletedWhileRunning(t *testing.T) {
 		return nil, errors.New("Unauthorized: Tunnel not found")
 	})
 	farm, _ := machine(t, "farm")
-	_, ended := program(t, e, farm.URL, 300*time.Millisecond)
+	_, ended := program(t, e, farm.URL, time.Nanosecond)
 	line := waitFor(t, e.lines)
 	if got := ask(t, line, "https://probe.bamdude.farm/", "", ""); got != "200 farm" {
 		t.Errorf("a page: %q", got)

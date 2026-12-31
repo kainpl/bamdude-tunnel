@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -51,20 +53,31 @@ func (r result) end() map[string]any {
 	return r.rows[len(r.rows)-1]
 }
 
+// output is a pipe's end: goroutines may still be writing when it is read.
+type output struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (o *output) Write(p []byte) (int, error) { o.mu.Lock(); defer o.mu.Unlock(); return o.b.Write(p) }
+func (o *output) String() string              { o.mu.Lock(); defer o.mu.Unlock(); return o.b.String() }
+
 // untilStopped is a tunnel that works until it is told to stop.
 func untilStopped(ctx context.Context, _ *zerolog.Logger) error { <-ctx.Done(); return ctx.Err() }
 
 func runWith(t *testing.T, args []string, stdin io.Reader, start func(context.Context, *zerolog.Logger) error) result {
 	t.Helper()
 	var r result
-	var stdout, stderr bytes.Buffer
+	var stdout, stderr output
+	var started atomic.Int32 // a tunnel that hangs is left behind, with nothing to say it has started
 	r.exit = realMain(t.Context(), args, stdin, &stdout, &stderr,
 		func(ctx context.Context, token connection.TunnelToken, _, _ string, _ *reporter, log *zerolog.Logger) error {
-			r.started++
 			r.token = token
+			started.Add(1)
 			return start(ctx, log)
 		})
-	r.stdout, r.stderr, r.rows = stdout.String(), stderr.String(), reported(t, &stdout)
+	r.started = int(started.Load())
+	r.stdout, r.stderr, r.rows = stdout.String(), stderr.String(), reported(t, stdout.String())
 	return r
 }
 
@@ -251,5 +264,22 @@ func TestNoDebugLevel(t *testing.T) {
 	})
 	if strings.Contains(r.stderr, "Bearer") || !strings.Contains(r.stderr, "told") {
 		t.Errorf("%s", r.stderr)
+	}
+}
+
+// writes keeps what every single Write brought. Goroutines share the log, and only one Write is whole.
+type writes []string
+
+func (w *writes) Write(p []byte) (int, error) { *w = append(*w, string(p)); return len(p), nil }
+
+func TestALineWithTheKeyIsWrittenWhole(t *testing.T) {
+	token, err := parseToken(key())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got writes
+	n, err := hidden{&got, hiding(key(), token)}.Write([]byte("a " + key() + " b " + key() + " c\n"))
+	if len(got) != 1 || got[0] != "a [key] b [key] c\n" || err != nil || n != len("a  b  c\n")+2*len(key()) {
+		t.Errorf("%d bytes in %d writes: %q, %v", n, len(got), got, err)
 	}
 }

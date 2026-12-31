@@ -9,10 +9,10 @@ import (
 	"github.com/cloudflare/cloudflared/connection"
 )
 
-func reported(t *testing.T, out *bytes.Buffer) []map[string]any {
+func reported(t *testing.T, out string) []map[string]any {
 	t.Helper()
 	var rows []map[string]any
-	for line := range strings.Lines(out.String()) {
+	for line := range strings.Lines(out) {
 		row := map[string]any{}
 		if err := json.Unmarshal([]byte(line), &row); err != nil {
 			t.Fatalf("%q: %v", line, err)
@@ -37,7 +37,7 @@ func TestLinesAreCounted(t *testing.T) {
 	send(r, 1, connection.Connected)
 	send(r, 0, connection.Disconnected)
 	send(r, 0, connection.Connected)
-	rows := reported(t, &out)
+	rows := reported(t, out.String())
 	if len(rows) != 4 {
 		t.Fatalf("%d rows: %v", len(rows), rows)
 	}
@@ -64,7 +64,7 @@ func TestARepeatedEventSaysNothing(t *testing.T) {
 	send(r, 3, connection.Disconnected)
 	send(r, 0, connection.RegisteringTunnel)
 	send(r, 0, connection.SetURL)
-	if rows := reported(t, &out); len(rows) != 1 {
+	if rows := reported(t, out.String()); len(rows) != 1 {
 		t.Errorf("%v", rows)
 	}
 }
@@ -76,7 +76,7 @@ func TestReconnectingIsALineDown(t *testing.T) {
 		send(r, 0, connection.Connected)
 		send(r, 0, down)
 		send(r, 0, connection.Disconnected)
-		if rows := reported(t, &out); len(rows) != 2 || rows[0]["ready"] != 1.0 || rows[1]["ready"] != 0.0 {
+		if rows := reported(t, out.String()); len(rows) != 2 || rows[0]["ready"] != 1.0 || rows[1]["ready"] != 0.0 {
 			t.Errorf("%v: %v", down, rows)
 		}
 	}
@@ -86,7 +86,7 @@ func TestEveryLineIsOneJSONObject(t *testing.T) {
 	var out bytes.Buffer
 	message := "line one\nline \"two\"\r\n<three> & \u2028four"
 	newReporter(&out).failed("failed", message)
-	rows := reported(t, &out)
+	rows := reported(t, out.String())
 	if len(rows) != 1 || rows[0]["event"] != "failed" || rows[0]["code"] != "failed" || rows[0]["message"] != message {
 		t.Errorf("%v", rows)
 	}
@@ -105,7 +105,7 @@ func TestNothingFollowsTheEnd(t *testing.T) {
 		send(r, 0, connection.Disconnected) // cloudflared delivers its events late
 		r.stopped()
 		r.failed("failed", "y")
-		rows := reported(t, &out)
+		rows := reported(t, out.String())
 		if len(rows) != 3 || rows[2]["event"] != name {
 			t.Errorf("%s: %v", name, rows)
 		}

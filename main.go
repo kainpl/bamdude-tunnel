@@ -216,14 +216,15 @@ func hiding(line string, token connection.TunnelToken) *strings.Replacer {
 	)
 }
 
-// hidden writes whole lines, as both the reporter and zerolog do, with the key taken out.
+// hidden takes the key out of a line. It is given whole lines, by the reporter and by zerolog, and passes
+// each on in one Write: goroutines share the log, and two writes of one line could be torn apart.
 type hidden struct {
 	w    io.Writer
 	hide *strings.Replacer
 }
 
 func (h hidden) Write(p []byte) (int, error) {
-	if _, err := h.hide.WriteString(h.w, string(p)); err != nil {
+	if _, err := io.WriteString(h.w, h.hide.Replace(string(p))); err != nil {
 		return 0, err
 	}
 	return len(p), nil
