@@ -55,6 +55,13 @@ func (r *reporter) OnTunnelEvent(e connection.Event) {
 	r.write(l, false)
 }
 
+// ready is how many lines are up.
+func (r *reporter) ready() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.up)
+}
+
 func (r *reporter) starting(version string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
