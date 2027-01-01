@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=77", "wheel>=0.45"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bamdude-tunnel"
+version = "2026.12.2.1"
+description = "A Cloudflare Tunnel client that can reach BamDude on this machine and nothing else"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"]
+authors = [{ name = "Valeriy V. Pushkar" }]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+]
+
+[project.urls]
+Repository = "https://github.com/kainpl/bamdude-tunnel"
+Issues = "https://github.com/kainpl/bamdude-tunnel/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+bamdude_tunnel = ["bin/bamdude-tunnel", "bin/bamdude-tunnel.exe", "build_manifest.json", "licenses/*.txt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"

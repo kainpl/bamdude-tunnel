@@ -1,0 +1,13 @@
+# Go modules are not here on purpose: cloudflared decides which versions its packages are built and
+# tested with, and .github/workflows/upstream.yml says when there is a new release of it. Security
+# updates need no entry; GitHub raises them from the dependency graph.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    target-branch: dev
+    schedule:
+      interval: monthly
+    groups:
+      github-actions:
+        patterns: ["*"]

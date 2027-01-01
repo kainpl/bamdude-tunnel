@@ -1,0 +1,29 @@
+name: New cloudflared
+
+# Tells, and changes nothing: a new release is taken by a person, after the attacks have passed on it.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/check_upstream.py --pinned
+          newest=$(python scripts/check_upstream.py --newer)
+          [ -n "$newest" ] || exit 0
+          title="cloudflared $newest is out"
+          [ "$(gh issue list --state all --search "in:title \"$title\"" --json title --jq "map(select(.title == \"$title\")) | length")" = 0 ] || exit 0
+          gh issue create --title "$title" --body "https://github.com/cloudflare/cloudflared/releases/tag/$newest"
